@@ -10,7 +10,8 @@ vi.mock('../../hooks/globalHook.ts', () => ({
     useAppState: vi.fn(),
 }))
 
-vi.mock('../../features/documentSaving/services/documentDownload.ts', () => ({
+vi.mock('../../features/documentSaving/services/documentDownload.ts', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../features/documentSaving/documentDownload.ts')>()),
     downloadDocument: vi.fn(),
 }))
 
@@ -58,12 +59,23 @@ describe('ResultPage', () => {
         expect(screen.queryByRole('button', { name: 'Download Documentation' })).toBeNull()
     })
 
-    it('shows what the download contains', () => {
+    it('offers every format, with HTML selected first', () => {
         renderResultPage(finalized)
 
         expect(screen.getByText('Video Processing Successful!')).toBeTruthy()
-        expect(screen.getByText('input_workdocs.html')).toBeTruthy()
+        expect(screen.getAllByRole('radio').map(radio => (radio as HTMLInputElement).value)).toEqual(['html', 'markdown', 'pdf', 'docx'])
+        expect((screen.getByRole('radio', { name: 'HTML' }) as HTMLInputElement).checked).toBe(true)
+        expect(screen.getByText(/HTML document and your selected keyframe images/)).toBeTruthy()
         expect(downloadDocument).not.toHaveBeenCalled()
+    })
+
+    it('describes the chosen format', () => {
+        renderResultPage(finalized)
+
+        fireEvent.click(screen.getByRole('radio', { name: 'Word' }))
+
+        expect(screen.getByText(/converted from the PDF/)).toBeTruthy()
+        expect(screen.queryByText(/HTML document and your selected keyframe images/)).toBeNull()
     })
 
     it('downloads the document and reports the saved file', async () => {
@@ -74,7 +86,31 @@ describe('ResultPage', () => {
 
         const status = await screen.findByRole('status')
         expect(status.textContent).toContain('documentation-abc123.zip')
-        expect(downloadDocument).toHaveBeenCalledWith('abc123')
+        expect(downloadDocument).toHaveBeenCalledWith('abc123', 'html')
+        expect(screen.queryByRole('alert')).toBeNull()
+    })
+
+    it.each(['markdown', 'pdf', 'docx'] as const)('downloads the %s format that was chosen', async (format) => {
+        vi.mocked(downloadDocument).mockResolvedValue(`documentation-abc123.${format}`)
+        renderResultPage(finalized)
+
+        fireEvent.click(screen.getByRole('radio', { name: new RegExp(`^${format === 'docx' ? 'Word' : format}$`, 'i') }))
+        fireEvent.click(screen.getByRole('button', { name: 'Download Documentation' }))
+
+        await screen.findByRole('status')
+        expect(downloadDocument).toHaveBeenCalledWith('abc123', format)
+    })
+
+    it('clears the previous message when the format changes', async () => {
+        vi.mocked(downloadDocument).mockRejectedValue(new Error('PDF export is not available'))
+        renderResultPage(finalized)
+
+        fireEvent.click(screen.getByRole('radio', { name: 'PDF' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Download Documentation' }))
+        await screen.findByRole('alert')
+
+        fireEvent.click(screen.getByRole('radio', { name: 'HTML' }))
+
         expect(screen.queryByRole('alert')).toBeNull()
     })
 
@@ -87,6 +123,7 @@ describe('ResultPage', () => {
 
         const busy = await screen.findByRole('button', { name: 'Preparing download…' })
         expect((busy as HTMLButtonElement).disabled).toBe(true)
+        expect(screen.getByRole('radio', { name: 'PDF' }).matches(':disabled')).toBe(true)
 
         finish('documentation-abc123.zip')
         await screen.findByRole('button', { name: 'Download Documentation' })

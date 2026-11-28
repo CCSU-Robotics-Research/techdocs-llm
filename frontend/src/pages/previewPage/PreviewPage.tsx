@@ -21,7 +21,8 @@ export default function PreviewPage(){
                 sandbox=""
                 src={`/api/documents/${result.upload_id}?theme=${theme}`}
             />
-            <Button onClick={() => navigate('/upload')}>Process Another Video</Button>
+            <Button onClick={() => navigate('/document-editing')}>Edit Document</Button>
+            <Button onClick={() => navigate('/result')}>Save Document</Button>
         </section>
     )
 }
