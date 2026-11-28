@@ -20,7 +20,7 @@ from backend.keyframes import (
     resolve_frame_image,
     resolve_document_asset,
 )
-from backend.docExport import html_export
+from backend.docExport import ExportUnavailableError, docx_export, html_export, markdown_export, pdf_export
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 JOBS_DIR = PROJECT_ROOT / "temp" / "jobs"
@@ -207,21 +207,31 @@ def get_document(upload_id: str, theme: Literal["light", "dark"] = "light"):
 
     return HTMLResponse(content=html, media_type="text/html")
 
-#Compress the generated HTML and keyframe images into a zip file for download.
+#Packages file type how to build it and its extension
+DownloadFormat = Literal["html", "markdown", "pdf", "docx"]
+DOCX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+DOWNLOAD_FORMATS = {
+    "html": (lambda job_dir: html_export(job_dir / "output"), "application/zip", "zip"),
+    "markdown": (markdown_export, "application/zip", "zip"),
+    "pdf": (lambda job_dir: pdf_export(job_dir / "output"), "application/pdf", "pdf"),
+    "docx": (lambda job_dir: docx_export(job_dir / "output"), DOCX_MEDIA_TYPE, "docx"),
+}
+
+#Package the finished documentation for download: a zip (HTML or Markdown with keyframes), a PDF, or a Word document.
 @app.get(
     "/api/documents/{upload_id}/download",
     response_class=Response,
-    responses={200: {"content": {"application/zip": {}}}},
+    responses={200: {"content": {"application/zip": {}, "application/pdf": {}, DOCX_MEDIA_TYPE: {}}}},
 )
 
-def download_document(upload_id: str, format: Literal["html"] = "html"):
+def download_document(upload_id: str, format: DownloadFormat = "html"):
     _keyframe_call(finalize_keyframes, upload_id) 
 
-    output_dir = JOBS_DIR / upload_id / "output"
+    build, media_type, extension = DOWNLOAD_FORMATS[format]
 
-    #Package completed document without creating a temporary file or processing on disk, which can cause a popup in some browsers.
+    #Build the file in memory without creating a temporary file or processing on disk, which can cause a popup in some browsers.
     try:
-        zip_bytes = html_export(output_dir)
+        content = build(JOBS_DIR / upload_id)
     except FileNotFoundError:
         raise HTTPException(
             status_code=404,
@@ -232,14 +242,19 @@ def download_document(upload_id: str, format: Literal["html"] = "html"):
             status_code=409,
             detail="The document output is not ready for export.",
         )
+    except ExportUnavailableError as error:
+        raise HTTPException(status_code=503, detail=str(error))
+    except Exception as error:
+        print(f"ERROR: Could not export {upload_id} as {format}: {error}")
+        raise HTTPException(status_code=500, detail=f"Could not create the {format} download.")
 
-    #Send the ZIP as a downloadable attachment
+    #Send the file as a downloadable attachment
     return Response(
-        content=zip_bytes,
-        media_type="application/zip",
+        content=content,
+        media_type=media_type,
         headers={
             "Content-Disposition":
-                f'attachment; filename="documentation-{upload_id}.zip"',
+                f'attachment; filename="documentation-{upload_id}.{extension}"',
             "Cache-Control": "no-store",
         },
     )
