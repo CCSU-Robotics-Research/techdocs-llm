@@ -5,6 +5,20 @@ import os
 import re
 from tkinter import filedialog
 import shutil
+# Matches both ![alt]() and ![alt](url)
+IMAGE_PLACEHOLDER_RE = re.compile(r'!\[(.*?)\](?:\((.*?)\))?')
+
+def replace_image_placeholders(markdown_content, build):
+    image_counter = 0
+
+    def numbered_replacement(match):
+        nonlocal image_counter
+        image_counter += 1
+        alt_text = match.group(1) or f"Image {image_counter} - No description provided"  # Fallback text if alt is empty
+        return build(image_counter, alt_text)
+
+    return IMAGE_PLACEHOLDER_RE.sub(numbered_replacement, markdown_content)
+
 # Using a markdown file, generate an HTML page as output
 def generate_page(markdown_path, output_dir=None):
 
@@ -16,24 +30,11 @@ def generate_page(markdown_path, output_dir=None):
     with open(markdown_path, 'r', encoding='utf-8') as file:
         markdown_content = file.read()
 
-    # Initialize counter for image numbering
-    image_counter = 1
-
-    # Function to replace with numbered placeholders
-    def numbered_replacement(match):
-        nonlocal image_counter
-        alt_text = match.group(1) or f"Image {image_counter} - No description provided"  # Fallback text if alt is empty
-        placeholder = f'frame_{image_counter}.jpg'
-        image_counter += 1
-        return f'<img src="{placeholder}" alt="{alt_text}" style="max-height: 500px; width: auto; border: 2px solid #d1d5db; border-radius: 0.5rem; margin: 1rem 0; display: block;">'
-
     # Replace image placeholders with numbered HTML img tags
-    # Updated regex to better handle various markdown image formats
-    markdown_content = re.sub(
-        r'!\[(.*?)\](?:\((.*?)\))?',  # Matches both ![alt]() and ![alt](url)
-        numbered_replacement,
-        markdown_content
-    )
+    def build_img_tag(number, alt_text):
+        return f'<img src="frame_{number}.jpg" alt="{alt_text}" style="max-height: 500px; width: auto; border: 2px solid #d1d5db; border-radius: 0.5rem; margin: 1rem 0; display: block;">'
+
+    markdown_content = replace_image_placeholders(markdown_content, build_img_tag)
 
     # Convert Markdown content to HTML
     html_content = markdown.markdown(markdown_content)

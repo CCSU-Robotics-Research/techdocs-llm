@@ -1,8 +1,11 @@
 # main.py is the entry point of the program. The frontend GUI is launched from here, which then drives backend processes logged in the Terminal.
 from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile, Request
 from fastapi.responses import FileResponse, HTMLResponse
+from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from pathlib import Path
 from uuid import uuid4
+from typing import Literal
 from backend.processVideo import preliminary_video_processing
 import os
 import shutil
@@ -21,6 +24,7 @@ from backend.keyframes import (
     resolve_frame_image,
     resolve_document_asset,
 )
+from backend.docExport import ExportUnavailableError, docx_export, html_export, markdown_export, pdf_export
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 JOBS_DIR = PROJECT_ROOT / "temp" / "jobs"
@@ -196,6 +200,9 @@ def get_job_status(upload_id: str):
 #Find the generated HTML page for an upload, raising an HTTPException if it does not exist.
 #Sorted the same way as keyframes.py so every route uses the same file.
 def find_document(upload_id: str) -> Path:
+#Serve the generated HTML page for an upload so the frontend can display it.
+@app.get("/api/documents/{upload_id}")
+def get_document(upload_id: str, theme: Literal["light", "dark"] = "light"):
     if not re.fullmatch(r"[0-9a-f]{32}", upload_id):
         raise HTTPException(status_code=400, detail="Invalid upload_id.")
     html_path = next(iter(sorted((JOBS_DIR / upload_id / "output").glob("*.html"))), None)
@@ -220,12 +227,87 @@ def get_document(upload_id: str):
         html = base + html
 
     return HTMLResponse(content=html, media_type="text/html", headers=DOCUMENT_SECURITY_HEADERS)
+    #Apply dark colors to the preview response without changing the saved document
+    if theme == "dark":
+        preview_style = """<style>
+            html { color-scheme: dark; background-color: #151922; }
+            html body { background-color: #151922; color: #edf0f5; }
+            html h1, html h2, html h3, html h4, html h5, html h6,
+            html h1.title, html a { color: #91c5ff; }
+            html pre, html code, html blockquote, html th {
+                background-color: #222936;
+                color: #edf0f5;
+            }
+            html table, html th, html td, html blockquote, html hr {
+                border-color: #657186;
+            }
+        </style>"""
+        html, count = re.subn(r"</head\s*>", lambda m: f"{preview_style}\n{m.group(0)}", html, count=1, flags=re.IGNORECASE)
+        if count == 0:
+            html = preview_style + html
+
+    return HTMLResponse(content=html, media_type="text/html")
+
+#Packages file type how to build it and its extension
+DownloadFormat = Literal["html", "markdown", "pdf", "docx"]
+DOCX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+DOWNLOAD_FORMATS = {
+    "html": (lambda job_dir: html_export(job_dir / "output"), "application/zip", "zip"),
+    "markdown": (markdown_export, "application/zip", "zip"),
+    "pdf": (lambda job_dir: pdf_export(job_dir / "output"), "application/pdf", "pdf"),
+    "docx": (lambda job_dir: docx_export(job_dir / "output"), DOCX_MEDIA_TYPE, "docx"),
+}
+
+#Package the finished documentation for download: a zip (HTML or Markdown with keyframes), a PDF, or a Word document.
+@app.get(
+    "/api/documents/{upload_id}/download",
+    response_class=Response,
+    responses={200: {"content": {"application/zip": {}, "application/pdf": {}, DOCX_MEDIA_TYPE: {}}}},
+)
+
+def download_document(upload_id: str, format: DownloadFormat = "html"):
+    _keyframe_call(finalize_keyframes, upload_id) 
+
+    build, media_type, extension = DOWNLOAD_FORMATS[format]
+
+    #Build the file in memory without creating a temporary file or processing on disk, which can cause a popup in some browsers.
+    try:
+        content = build(JOBS_DIR / upload_id)
+    except FileNotFoundError:
+        raise HTTPException(
+            status_code=404,
+            detail="Document or selected keyframe file not found.",
+        )
+    except ValueError:
+        raise HTTPException(
+            status_code=409,
+            detail="The document output is not ready for export.",
+        )
+    except ExportUnavailableError as error:
+        raise HTTPException(status_code=503, detail=str(error))
+    except Exception as error:
+        print(f"ERROR: Could not export {upload_id} as {format}: {error}")
+        raise HTTPException(status_code=500, detail=f"Could not create the {format} download.")
+
+    #Send the file as a downloadable attachment
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={
+            "Content-Disposition":
+                f'attachment; filename="documentation-{upload_id}.{extension}"',
+            "Cache-Control": "no-store",
+        },
+    )
+
 
 #Serve the final selected keyframe images that the base tag points at
 @app.get("/api/documents/{upload_id}/assets/{filename}")
 def get_document_asset(upload_id: str, filename: str):
     path = _keyframe_call(resolve_document_asset, upload_id, filename)
     return FileResponse(path)
+
+
 
 #Keyframe selection endpoints
 class SelectFrameRequest(BaseModel):
