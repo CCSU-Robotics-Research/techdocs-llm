@@ -2,15 +2,13 @@
 
 Video → Tech Docs utilizing AI for technical documentation creation and human input to insert images.
 
-The Video to Technical Documentation Generator is a desktop application that converts instructional videos into detailed technical documentation and allows the user to insert images. It uses AI to transcribe audio, analyze video content, generate structured documentation, and creates placeholders for images that th euser will select.
+The Video to Technical Documentation Generator is a web application that converts instructional videos into detailed technical documentation and allows the user to insert images directly from the uploaded video. It uses AI to transcribe audio, analyze video content, generate structured documentation, and creates placeholders for images that the user will select.
 
 ## Usage:
 
 This system accepts only .mov, .mp4, .avi, and .mkv files. All other file types are rejected.
 
-Drag and drop a valid video file or choose a video file to upload using the system file explorer. Confirm the video you want to process is correct and, optionally, provide context regarding the content of the video. Then, the system will process the video into work instructions with image placeholders. The system will show the user a description of an ideal image and multiple images for each placeholder. All output is saved in the directory of the user's choosing.
-
-Subsequent runs of the video should be saved in a new file location as the system will overwrite the files of the directory.
+Drag and drop a valid video file or choose a video file to upload using the system file explorer. Confirm the video you want to process is correct and, optionally, provide context regarding the content of the video. Then, the system will process the video into work instructions with image placeholders. The system will show the user a description of an ideal image and multiple images for each placeholder. All output is saved in the default download directory of the user's browser.
 
 **Note:** Processing a 10 minute video costs about $0.30 and around 5 minutes.
 
@@ -22,7 +20,7 @@ Clone this git repository to your local machine.
 
 Windows 10/11, macOS or Linux are required for this system to operate.
 
-If you are on windows you must follow these steps:
+If you are on Windows you must follow these steps:
 
 - Download the MSYS2 installer [from msys2.org](https://www.msys2.org/). Get the msys2-x86_64-*.exe installer for 64-bit systems 
 - Run the installer
@@ -33,7 +31,6 @@ You must have the following packages installed to your local machine prior to in
 
 - **Python**: Install the latest version of Python from https://python.org. When first running the installer, ensure 'Add Python to Path' is checked off. After installing Python, close and reopen your terminal and/or IDE. Verify Python is installed with `python --version`. Python version 3.11 or newer is required. 
 - **FFmpeg**: Install the latest version of [FFmpeg](https://ffmpeg.org) using `winget install ffmpeg` on Windows, `brew install ffmpeg` on Mac, and on `sudo apt install ffmpeg` Linux. After installing FFmpeg, close and reopen your terminal and/or IDE. Verify FFmpeg is installed on your system with `ffmpeg -version`. Do not run pip install ffmpeg, that is not the correct package.
-- **tkinter:** Tkinter should already be included as a part of Python. However, to install tkinter, use `sudo apt-get install python3-tk`. If that doesn't work, try `pip install tk`. To verify installation of tkinter, run `python -m tkinter` in the Terminal. If you see a GUI window popup, then Tkinter is installed on your system. _(NOTE: Despite successful installation, you may see a warning in PyCharm saying "Package requirement 'tkinter' is not satisfied" — if the program still runs and displays a GUI window, you can safely ignore this warning.)_
 
 If using PyCharm, after installing Python, FFmpeg, and restarting PyCharm, it should prompt you to create a virtual environment. Accept and create the virtual environment with the requirements installed. You will not need to follow the 'Python Package Requirements' steps below.
 
@@ -77,12 +74,10 @@ If that doesn't work, then create a file named ".env" in the root folder of the 
 
 Then navigate to `transcribe.py` and fill in the provided API key and organization ID inside the `client = OpenAI()` block. Make sure to exclude these changes when making commits. **Do NOT commit the API key to GitHub.** <br />
 
-## You can then run the main.py file
-
 ## Developer Table of Contents:
 
 ### `main.py`
-The entry point of the program. The frontend GUI is launched from here, which then drives backend processes logged in the Terminal.
+The entry point of the program. This is where the FastAPI endpoints are initialized and created.
 
 - `main()`: Starts the frontend GUI upon program launch. The user then interacts with the GUI to process videos.
 
