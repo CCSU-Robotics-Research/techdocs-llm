@@ -1,12 +1,16 @@
 # main.py is the entry point of the program. The frontend GUI is launched from here, which then drives backend processes logged in the Terminal.
+from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile, Request
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from pathlib import Path
 from uuid import uuid4
 from typing import Literal
 from backend.processVideo import preliminary_video_processing
+import os
 import shutil
 import re
+import nh3
 from pydantic import BaseModel, Field
 from backend.transcribe import transcribe
 from backend.generatePage import generate_page
@@ -24,6 +28,27 @@ from backend.docExport import ExportUnavailableError, docx_export, html_export, 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 JOBS_DIR = PROJECT_ROOT / "temp" / "jobs"
+
+#The user's edits are saved in the job folder instead of over the generated page in output/, so the original is never lost.
+#Keyframe selection keeps reading the original from output/.
+EDITED_DOCUMENT_NAME = "edited_document.html"
+
+#Largest document that can be saved, in bytes. Generated documents are a few kilobytes, so this leaves plenty of room.
+MAX_DOCUMENT_BYTES = 5_000_000
+
+#Attributes allowed in saved edits on top of the nh3 defaults: the page's own classes and the inline styles on images.
+DOCUMENT_ATTRIBUTES = {tag: set(attributes) for tag, attributes in nh3.ALLOWED_ATTRIBUTES.items()}
+for tag, attribute in (("div", "class"), ("h1", "class"), ("code", "class"), ("img", "style"), ("span", "style")):
+    DOCUMENT_ATTRIBUTES.setdefault(tag, set()).add(attribute)
+
+#Style properties kept inside those style attributes. Anything else, such as position, is removed.
+DOCUMENT_STYLES = {
+    "max-height", "width", "border", "border-radius", "margin", "display",
+    "font-weight", "font-style", "text-decoration", "text-decoration-line",
+}
+
+#Scripts are never needed in a document, so the browser is told not to run any, even when the page is opened directly.
+DOCUMENT_SECURITY_HEADERS = {"Content-Security-Policy": "script-src 'none'; object-src 'none'"}
 
 #Percent complete at the start of each processing stage, used by the frontend progress bar.
 JOB_STAGES = {
@@ -113,6 +138,8 @@ def generate(req: GenerateRequest):
     #Transcribe the audio, then generate the page from the transcript.
     markdown_path, _ = transcribe(str(audio), req.context)
     html_path, out_dir = generate_page(markdown_path, output_dir=job_dir / "output")
+    #Edits made to the previous page no longer match the newly generated one.
+    (job_dir / EDITED_DOCUMENT_NAME).unlink(missing_ok=True)
 
     return {"upload_id": req.upload_id, "status":"page ready", "html_file": Path(html_path).name}
 
@@ -170,14 +197,27 @@ def get_job_status(upload_id: str):
 
     return job
 
+#Find the generated HTML page for an upload, raising an HTTPException if it does not exist.
+#Sorted the same way as keyframes.py so every route uses the same file.
+def find_document(upload_id: str) -> Path:
 #Serve the generated HTML page for an upload so the frontend can display it.
 @app.get("/api/documents/{upload_id}")
 def get_document(upload_id: str, theme: Literal["light", "dark"] = "light"):
     if not re.fullmatch(r"[0-9a-f]{32}", upload_id):
         raise HTTPException(status_code=400, detail="Invalid upload_id.")
-    html_path = next((JOBS_DIR / upload_id / "output").glob("*.html"), None)
+    html_path = next(iter(sorted((JOBS_DIR / upload_id / "output").glob("*.html"))), None)
     if html_path is None:
         raise HTTPException(status_code=404, detail="Document not found.")
+
+    return html_path
+
+#Serve the HTML page for an upload so the frontend can display it, showing the user's saved edits if there are any.
+@app.get("/api/documents/{upload_id}")
+def get_document(upload_id: str):
+    html_path = find_document(upload_id)
+    edited_path = JOBS_DIR / upload_id / EDITED_DOCUMENT_NAME
+    if edited_path.is_file():
+        html_path = edited_path
 
     #generatePage.py writes <img src="frame_N.jpg">
     html = html_path.read_text(encoding="utf-8")
@@ -186,6 +226,7 @@ def get_document(upload_id: str, theme: Literal["light", "dark"] = "light"):
     if count == 0:
         html = base + html
 
+    return HTMLResponse(content=html, media_type="text/html", headers=DOCUMENT_SECURITY_HEADERS)
     #Apply dark colors to the preview response without changing the saved document
     if theme == "dark":
         preview_style = """<style>
@@ -315,3 +356,57 @@ def finalize_keyframes_route(upload_id: str):
 def get_keyframe_frame(upload_id: str, frame: int, filename: str):
     path = _keyframe_call(resolve_frame_image, upload_id, frame, filename)
     return FileResponse(path)
+
+
+#Return where the contents of an HTML page's body start and end, or None if it has no body.
+def find_body(html: str):
+    body = re.search(r"<body\b[^>]*>", html, flags=re.IGNORECASE)
+    end = html.lower().rfind("</body>")
+    if body is None or end < body.end():
+        return None
+
+    return body.end(), end
+
+#Save the user's edits to the document and return the saved page, so the editor shows exactly what was kept.
+#Only the edited body is kept, with anything that could run code removed. It is placed inside the generated page,
+#so the head, styles, and body tag always come from the original and cannot be changed by the request.
+@app.put("/api/documents/{upload_id}")
+async def save_document(upload_id: str, request: Request):
+    html_path = find_document(upload_id)
+
+    #Error Handling: Reject documents that are too large or not valid text
+    if int(request.headers.get("content-length") or 0) > MAX_DOCUMENT_BYTES:
+        raise HTTPException(status_code=413, detail="Document is too large.")
+    raw = await request.body()
+    if len(raw) > MAX_DOCUMENT_BYTES:
+        raise HTTPException(status_code=413, detail="Document is too large.")
+    try:
+        html = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise HTTPException(status_code=400, detail="Document must be UTF-8 text.")
+
+    #Keep only the edited body. The base tag added for displaying images is in the head, so it is left behind too.
+    edited_body = find_body(html)
+    body = html[edited_body[0]:edited_body[1]] if edited_body else html
+    body = nh3.clean(body, attributes=DOCUMENT_ATTRIBUTES, filter_style_properties=DOCUMENT_STYLES).strip()
+    if not body:
+        raise HTTPException(status_code=400, detail="Document cannot be empty.")
+
+    #Put the cleaned body inside the generated page in place of its original body
+    original = html_path.read_text(encoding="utf-8")
+    original_body = find_body(original)
+    page = body
+    if original_body:
+        page = original[:original_body[0]] + "\n" + body + "\n" + original[original_body[1]:]
+
+    #Save beside the generated page so the original in output/ is kept
+    #Write to a temporary file first, then swap it in, so a failed save never leaves a half written document
+    edited_path = JOBS_DIR / upload_id / EDITED_DOCUMENT_NAME
+    tmp = edited_path.with_name(f"{EDITED_DOCUMENT_NAME}.{uuid4().hex}.tmp")
+    try:
+        tmp.write_text(page, encoding="utf-8")
+        os.replace(tmp, edited_path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+    return get_document(upload_id)
