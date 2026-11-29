@@ -148,11 +148,11 @@ export default function DocumentEditor() {
         setVersion(previous => previous + 1)
     }
 
-    // Save any unsaved edits, then show the finished document
+    // Save any unsaved edits, then go to the export page to download the finished document
     async function handleFinish() {
         if (editing && !(await handleSave())) return
 
-        navigate('/preview')
+        navigate('/result')
     }
 
     return (

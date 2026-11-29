@@ -23,7 +23,7 @@ function renderEditor() {
         <MemoryRouter initialEntries={['/document-editor']}>
             <Routes>
                 <Route path="/document-editor" element={<DocumentEditor />} />
-                <Route path="/preview" element={<p>Preview page</p>} />
+                <Route path="/result" element={<p>Export page</p>} />
             </Routes>
         </MemoryRouter>,
     )
@@ -131,24 +131,24 @@ describe('DocumentEditor', () => {
         expect(screen.getByRole('button', { name: 'Edit Document' })).toBeTruthy()
     })
 
-    it('goes to the preview without saving when there are no unsaved edits', async () => {
+    it('goes to the export page without saving when there are no unsaved edits', async () => {
         renderEditor()
         await findFrame()
 
         await clickAndWait('Finish')
 
-        expect(screen.getByText('Preview page')).toBeTruthy()
+        expect(screen.getByText('Export page')).toBeTruthy()
         expect(saveDocument).not.toHaveBeenCalled()
     })
 
-    it('saves unsaved edits before going to the preview', async () => {
+    it('saves unsaved edits before going to the export page', async () => {
         renderEditor()
         await editDocument('USER EDIT')
 
         await clickAndWait('Finish')
 
         expect(vi.mocked(saveDocument).mock.calls[0][1]).toContain('USER EDIT')
-        expect(screen.getByText('Preview page')).toBeTruthy()
+        expect(screen.getByText('Export page')).toBeTruthy()
     })
 
     it('stays on the editor when saving fails while finishing', async () => {
@@ -158,7 +158,7 @@ describe('DocumentEditor', () => {
 
         await clickAndWait('Finish')
 
-        expect(screen.queryByText('Preview page')).toBeNull()
+        expect(screen.queryByText('Export page')).toBeNull()
         expect(screen.getByRole('alert').textContent).toBe('Failed to save document: HTTP 500')
     })
 
