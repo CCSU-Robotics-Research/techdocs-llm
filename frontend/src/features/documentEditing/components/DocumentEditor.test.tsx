@@ -59,6 +59,8 @@ describe('DocumentEditor', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         vi.mocked(useAppState).mockReturnValue({
+            theme: 'light',
+            setTheme: () => undefined,
             video: null,
             context: '',
             result: { upload_id: uploadId, status: 'keyframes_finalized', html_file: 'input_workdocs.html' },

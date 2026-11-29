@@ -26,6 +26,8 @@ function renderPreviewPage(result: ProcessResult | null, theme: 'light' | 'dark'
                 <Route path="/preview" element={<PreviewPage />} />
                 <Route path="/upload" element={<p>Upload page</p>} />
                 <Route path="/image-selection" element={<p>Image selection page</p>} />
+                <Route path="/document-editor" element={<p>Document editor page</p>} />
+                <Route path="/result" element={<p>Export page</p>} />
             </Routes>
         </MemoryRouter>,
     )
@@ -57,7 +59,7 @@ describe('PreviewPage', () => {
         expect(frame.getAttribute('sandbox')).toBe('')
     })
 
-    it('shows the finished document at 100% and returns to upload', () => {
+    it('shows the finished document at 100% and opens the editor', () => {
         renderPreviewPage({ upload_id: 'abc123', status: 'keyframes_finalized', html_file: 'input_workdocs.html' })
 
         const frame = screen.getByTitle('Generated documentation')
@@ -65,8 +67,16 @@ describe('PreviewPage', () => {
         expect(frame.getAttribute('src')).toBe('/api/documents/abc123?theme=light')
         expect(frame.getAttribute('sandbox')).toBe('')
 
-        fireEvent.click(screen.getByRole('button', { name: 'Process Another Video' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Edit Document' }))
 
-        expect(screen.getByText('Upload page')).toBeTruthy()
+        expect(screen.getByText('Document editor page')).toBeTruthy()
+    })
+
+    it('opens the export page to save the document', () => {
+        renderPreviewPage({ upload_id: 'abc123', status: 'keyframes_finalized', html_file: 'input_workdocs.html' })
+
+        fireEvent.click(screen.getByRole('button', { name: 'Save Document' }))
+
+        expect(screen.getByText('Export page')).toBeTruthy()
     })
 })

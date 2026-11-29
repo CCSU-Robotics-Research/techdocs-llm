@@ -1,7 +1,5 @@
 # main.py is the entry point of the program. The frontend GUI is launched from here, which then drives backend processes logged in the Terminal.
 from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile, Request
-from fastapi.responses import FileResponse, HTMLResponse
-from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from pathlib import Path
 from uuid import uuid4
@@ -24,14 +22,13 @@ from backend.keyframes import (
     resolve_frame_image,
     resolve_document_asset,
 )
-from backend.docExport import ExportUnavailableError, docx_export, html_export, markdown_export, pdf_export
+from backend.docExport import EDITED_DOCUMENT_NAME, ExportUnavailableError, docx_export, html_export, markdown_export, pdf_export
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 JOBS_DIR = PROJECT_ROOT / "temp" / "jobs"
 
-#The user's edits are saved in the job folder instead of over the generated page in output/, so the original is never lost.
-#Keyframe selection keeps reading the original from output/.
-EDITED_DOCUMENT_NAME = "edited_document.html"
+#The user's edits are saved in the job folder as EDITED_DOCUMENT_NAME instead of over the generated page in output/, so the original is never lost.
+#Keyframe selection keeps reading the original from output/, while downloads in docExport.py use the edits.
 
 #Largest document that can be saved, in bytes. Generated documents are a few kilobytes, so this leaves plenty of room.
 MAX_DOCUMENT_BYTES = 5_000_000
@@ -200,9 +197,6 @@ def get_job_status(upload_id: str):
 #Find the generated HTML page for an upload, raising an HTTPException if it does not exist.
 #Sorted the same way as keyframes.py so every route uses the same file.
 def find_document(upload_id: str) -> Path:
-#Serve the generated HTML page for an upload so the frontend can display it.
-@app.get("/api/documents/{upload_id}")
-def get_document(upload_id: str, theme: Literal["light", "dark"] = "light"):
     if not re.fullmatch(r"[0-9a-f]{32}", upload_id):
         raise HTTPException(status_code=400, detail="Invalid upload_id.")
     html_path = next(iter(sorted((JOBS_DIR / upload_id / "output").glob("*.html"))), None)
@@ -213,7 +207,7 @@ def get_document(upload_id: str, theme: Literal["light", "dark"] = "light"):
 
 #Serve the HTML page for an upload so the frontend can display it, showing the user's saved edits if there are any.
 @app.get("/api/documents/{upload_id}")
-def get_document(upload_id: str):
+def get_document(upload_id: str, theme: Literal["light", "dark"] = "light"):
     html_path = find_document(upload_id)
     edited_path = JOBS_DIR / upload_id / EDITED_DOCUMENT_NAME
     if edited_path.is_file():
@@ -226,7 +220,6 @@ def get_document(upload_id: str):
     if count == 0:
         html = base + html
 
-    return HTMLResponse(content=html, media_type="text/html", headers=DOCUMENT_SECURITY_HEADERS)
     #Apply dark colors to the preview response without changing the saved document
     if theme == "dark":
         preview_style = """<style>
@@ -246,7 +239,7 @@ def get_document(upload_id: str):
         if count == 0:
             html = preview_style + html
 
-    return HTMLResponse(content=html, media_type="text/html")
+    return HTMLResponse(content=html, media_type="text/html", headers=DOCUMENT_SECURITY_HEADERS)
 
 #Packages file type how to build it and its extension
 DownloadFormat = Literal["html", "markdown", "pdf", "docx"]

@@ -10,7 +10,7 @@ vi.mock('../../hooks/globalHook.ts', () => ({
     useAppState: vi.fn(),
 }))
 
-vi.mock('../../features/documentSaving/services/documentDownload.ts', async (importOriginal) => ({
+vi.mock('../../features/documentSaving/documentDownload.ts', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../../features/documentSaving/documentDownload.ts')>()),
     downloadDocument: vi.fn(),
 }))

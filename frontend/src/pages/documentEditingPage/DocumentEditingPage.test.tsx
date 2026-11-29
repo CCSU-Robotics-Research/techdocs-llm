@@ -15,6 +15,8 @@ vi.mock('../../features/documentEditing/components/DocumentEditor.tsx', () => ({
 
 function renderDocumentEditingPage(result: ProcessResult | null) {
     vi.mocked(useAppState).mockReturnValue({
+        theme: 'light',
+        setTheme: () => undefined,
         video: null,
         context: '',
         result,
