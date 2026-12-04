@@ -3,7 +3,6 @@
 import markdown
 import os
 import re
-from tkinter import filedialog
 import shutil
 # Matches both ![alt]() and ![alt](url)
 IMAGE_PLACEHOLDER_RE = re.compile(r'!\[(.*?)\](?:\((.*?)\))?')

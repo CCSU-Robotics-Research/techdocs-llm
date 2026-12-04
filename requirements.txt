@@ -2,11 +2,9 @@ ffmpeg-python
 openai
 pydub
 markdown
-tkinterdnd2
 pillow
 weasyprint
 pdf2docx
-tkinterweb
 audioop-lts
 fastapi
 uvicorn

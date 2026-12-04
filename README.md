@@ -85,7 +85,6 @@ To install all the below requirements, use pip install -r requirements.txt, or u
 - **pdf2docx:** Converts the PDF into a Word document.
 - **audioop-lts:** Supplies audio-operation compatibility for newer Python versions used with pydub.
 - **python-dotenv:** Loads the backend's API key from a root `.env` file.
-- **pillow, tkinterdnd2, tkinterweb:** Retained for the legacy desktop/image workflow. The React frontend displays browser images without these desktop widgets.
 
 ## Setup:
 
@@ -284,5 +283,3 @@ React startup, routes, and the shared header/footer. `App.tsx` wraps the routes 
 ### `frontend/vite.config.ts` and `frontend/package.json`
 
 Vite/React configuration, local `/api` proxy, frontend dependencies, and npm scripts. Vitest uses the jsdom environment for the configured component/service/hook tests.
-
-The former desktop driver and Tkinter interface are retained in `backend/backend.py` and `backend/legacyGUI.py` for reference and can be safely removed if so desired. They are not the entry points for the web application. Start the web application with Uvicorn and Vite as described above.

@@ -216,7 +216,6 @@ def _atomic_copy(source: Path, destination: Path) -> None:
             pass
         raise KeyframeError(500, f"Could not copy {source.name}: {exc}") from exc
 
-#Keeps the legacy interval file in sync so legacyGUI.py can still parse it
 def _update_interval_txt(job: Path, frame: int, start: float, end: float, alt: str) -> None:
     path = job / "input_keyframe_time_intervals.txt"
     new_line = f'[frame_{frame}] {start:.2f}-{end:.2f} | "{alt}"'
