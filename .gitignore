@@ -1,10 +1,10 @@
 # Ignore all files inside the input, temp, and output folders, but keep folders themselves
 #/input/*
-#!input/.gitkeep 
+#!input/.gitkeep
 #/temp/*
-#!temp/.gitkeep 
+#!temp/.gitkeep
 #/output/*
-#!output/.gitkeep 
+#!output/.gitkeep
 
 ##Github Python Defaults
 
@@ -177,3 +177,27 @@ cython_debug/
 
 *.pyc
 
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+/frontend/node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
