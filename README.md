@@ -144,6 +144,10 @@ Open the local URL printed by Vite and leave both terminals running.
 
 The homepage connection light checks the API on page load. If it reports the processing service is unavailable, check the backend terminal, start the server if needed, and refresh the page. A healthy response confirms API availability, not valid LLM credentials or converter installation.
 
+### Start both servers simultaneously
+
+The Python script "run.py" can be used to run both servers with one command, simplifying the time and effort it takes to start the application. Use the command 'python run.py' in the root of the repository to run this script and start both servers simultaneously.
+
 ### Development checks and common issues
 
 Run the frontend's configured checks from `frontend/`:
